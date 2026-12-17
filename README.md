@@ -20,6 +20,17 @@ Hi-C reads (FASTQ) ────────────────────�
 The model was trained on 171 HPRC people. Their CDH labels come from Ni et al. (2026), who
 compared each person's Hap1 and Hap2 Hi-C maps on the person's own assembly.
 
+## System requirements
+
+- **Operating system:** Linux (x86_64); tested on Ubuntu 22.04.5 LTS.
+- **Software:** conda or mamba; dependencies are listed in `environment.yml`. The `cosigt` target
+  also needs Apptainer or SingularityCE.
+- **Tested versions:** micromamba 2.10.0, SingularityCE 4.3.0, Python 3.12.16, PyTorch 2.15.0,
+  Snakemake 9.21.0, hic-straw 1.3.1, pysam 0.23.3, NumPy 1.26.4, pandas 2.3.3, scikit-learn 1.10.0,
+  samtools 1.24, BWA 0.7.19, minimap2 2.31, pairtools 1.1.3, seqtk 1.5, bedtools 2.31.1.
+- **Hardware:** no GPU or other non-standard hardware.
+- **Typical install time:** about 2 minutes, plus the download of the model (0.8 GB).
+
 ## Installation
 
 ```bash
@@ -44,7 +55,7 @@ environments.
 
 ```bash
 bash scripts/download_test_data.sh   # test data from Zenodo (~115 MB); run_test.sh also does this when needed
-bash test/run_test.sh                # predict target, compared with the expected values (a few minutes)
+bash test/run_test.sh                # predict target, compared with the expected values
 bash test/run_test.sh cosigt         # also the cosigt target (pulls the cosigt containers on first use)
 bash test/run_test.sh reconstruct    # cosigt, then the remapping of Hi-C reads to the proxy references
 ```
@@ -54,6 +65,14 @@ set (HG00097). It covers a 1.6 Mb region of CHM13 chr20 with 9 catalogue loci, a
 person's Omni-C read pairs near one of them. The data are cut to this region, so the test only
 checks that the workflow runs and gives the expected numbers. The test scores do not represent
 real performance.
+
+Run times on 4 CPU cores, after the model and test data are downloaded:
+
+| command | run time | expected output |
+|---|---|---|
+| `bash test/run_test.sh` | about 20 seconds | `test passed: 9 loci, largest probability difference 0`, then the table of the 9 loci |
+| `bash test/run_test.sh cosigt` | about 3 minutes; the first run also pulls 11 containers (about 90 minutes) | `proxy_haplotypes.tsv`: the two proxy haplotypes of the test locus and their cosine similarity |
+| `bash test/run_test.sh reconstruct` | about 6 minutes | `contacts.tsv` and `region.tsv` of the test locus |
 
 ## Usage
 
@@ -118,12 +137,14 @@ similarity. `proxy_haplotypes.fa` holds their sequences.
 
 For each catalogue locus, the model reads a 1 Mb window around the locus.
 
-- **Hi-C input (12 × 100 × 100):** the person's balanced and raw log2(observed/expected) maps
+- **Hi-C input (13 × 100 × 100):** the person's balanced and raw log2(observed/expected) maps
   and the coverage of each bin; each value minus the median of the *clean panel*; and the
   median absolute deviation (MAD) of the clean panel. The clean panel is the training people who
   do not carry a CDH at the locus.
-- **WGS input (12 × 100):** read depth and the fractions of soft-clipped, mate-unmapped and
+- **WGS input (13 × 100):** read depth and the fractions of soft-clipped, mate-unmapped and
   discordant reads, in the same three parts.
+- **Locus mask:** the 13th channel of each input is 1 at the bins of the locus and 0 elsewhere
+  (in the Hi-C input, at the rows and columns of these bins).
 
 A 2D and a 1D residual CNN read the two inputs. Their outputs are joined, and a small head gives
 the CDH probability. During training, each batch holds pairs of one carrier and one non-carrier
